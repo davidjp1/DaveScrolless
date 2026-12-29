@@ -42,7 +42,8 @@ android {
     namespace = "com.scrolless.app"
 
     defaultConfig {
-        applicationId = "com.scrolless.app"
+        // Own ID so this installs separately from the Play Store version.
+        applicationId = "com.davidjp1.davescrolless"
         versionCode = 25
         versionName = "1.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

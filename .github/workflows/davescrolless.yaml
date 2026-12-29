@@ -1,0 +1,89 @@
+name: Build DaveScrolless
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - davescrolless
+
+permissions:
+  contents: read
+
+concurrency:
+  group: davescrolless-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Copy CI gradle.properties
+        run: mkdir -p ~/.gradle && cp .github/gradle-ci.properties ~/.gradle/gradle.properties
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Run tests
+        run: ./gradlew test
+
+      # Uses your own key once its secrets exist. Until then each build gets a throwaway key,
+      # so a new test build only installs after the old one is uninstalled.
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keystore="$RUNNER_TEMP/signing.jks"
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
+            kind=signed
+          else
+            STORE_PASSWORD="$(openssl rand -hex 24)"
+            echo "::add-mask::$STORE_PASSWORD"
+            KEY_ALIAS=test
+            KEY_PASSWORD="$STORE_PASSWORD"
+            keytool -genkeypair -keystore "$keystore" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 365 -dname "CN=DaveScrolless test"
+            kind=test
+          fi
+          {
+            echo "ANDROID_RELEASE_KEYSTORE_PATH=$keystore"
+            echo "ANDROID_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "ANDROID_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "KIND=$kind"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: ./gradlew :app:assembleOssRelease --no-configuration-cache
+
+      - name: Check the finished APK
+        run: |
+          set -euo pipefail
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          apk="$(ls app/build/outputs/apk/oss/release/*.apk)"
+          "$tools/apksigner" verify --print-certs "$apk"
+          python3 .github/scripts/check_apk.py "$tools/aapt2" "$apk"
+          mkdir -p out && cp "$apk" "out/DaveScrolless-$KIND.apk"
+          (cd out && sha256sum ./*.apk) | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DaveScrolless-apk
+          path: out/*.apk
+          if-no-files-found: error
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/signing.jks"

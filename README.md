@@ -1,3 +1,20 @@
+# DaveScrolless
+
+A personal, locked-down build of [Scrolless](https://github.com/duartebarbosadev/scrolless) by Duarte Barbosa. It is not the Play Store app and is not affiliated with the original developer. Licensed under GPL-3.0, like the original.
+
+Changed from the original on 29 December 2026:
+
+- Renamed to DaveScrolless, with its own app ID so it installs separately.
+- Network permissions are stripped, and the build fails if the APK requests any permission not on a short allowlist.
+- Android backup is off.
+- Web links are removed from the app.
+- Only the `oss` version is built, which leaves out Google's Play review library.
+- The Play Store release workflow is removed.
+
+`main` stays a clean copy of the original. The changes live on the `davescrolless` branch.
+
+---
+
 <h1 align="center">Scrolless</h1>
 <h3 align="center">Anti Brain Rot App</h3>
 
